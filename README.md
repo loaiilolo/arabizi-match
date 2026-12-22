@@ -11,7 +11,7 @@ not translate.
 
 ## Status
 
-Version 0.1. Rules are tuned for Egyptian Arabic usage and have been tested only on the small
+Version 0.1. Default rules are tuned for Egyptian Arabic usage and have been tested only on the small
 hand-written examples in `test/`. Whether it improves a real shop's search is untested.
 Feedback with real queries is welcome.
 
@@ -40,6 +40,19 @@ index.search("gazma", { limit: 5 });
 
 Try `demo/index.html` through any static server (`python3 -m http.server`, open `/demo/`).
 
+### Gulf `ch` spelling
+
+`dialect: "gulf"` reads Latin `ch` as ك in spellings that use this convention. The default,
+`"egyptian"`, still reads it as ش. For example, with the synthetic query `"chaf"`:
+
+```js
+search("chaf", ["شاف", "كاف"]);                      // [{ item: "شاف", score: 1 }]
+search("chaf", ["شاف", "كاف"], { dialect: "gulf" }); // [{ item: "كاف", score: 1 }]
+```
+
+The option also works with `similarity` and `toSkeleton`. Pass it to `createIndex`
+when building an index; both its items and queries use that same profile.
+
 ## How it works
 
 1. Normalize: strip diacritics and tatweel, fold أ/إ/آ to ا, ى to ي, ة to ه, convert Eastern
@@ -53,7 +66,7 @@ Try `demo/index.html` through any static server (`python3 -m http.server`, open 
 
 ## Checks run so far
 
-- 20 tests (`npm test`), passing on Node 18, 20 and 22 locally. They cover multiword ranking against
+- The tests (`npm test`) run on Node 18, 20 and 22. They cover multiword ranking against
   distractor products, word order, mixed Arabic/Latin with digits, unrelated queries, empty and
   invalid inputs, very long input, and a 20,000 item list.
 - Types compile under `tsc --strict`.
@@ -65,7 +78,7 @@ Try `demo/index.html` through any static server (`python3 -m http.server`, open 
 
 - Vowels are dropped, so different words can collide (`kitab` and `كاتب`).
 - `w` and `y` are treated as vowels, so words that depend on them as consonants match loosely.
-- Only Egyptian-style conventions are tuned. Gulf and Levantine Franco is not tested.
+- The Gulf option changes only the `ch` digraph. It is not a full Gulf or Levantine profile.
 - Words that mix letters and digits (`s23`, `2x`) are read as Franco-Arabic, so model codes can match loosely.
 - Matching is word by word with no stemming or morphology.
 - `h` is not guessed as ح (people write `7`), so "heta2t" does not match "حائط".
@@ -75,7 +88,7 @@ Try `demo/index.html` through any static server (`python3 -m http.server`, open 
 ## Roadmap
 
 - Larger, community-reviewed test set of real queries
-- Optional dialect profiles
+- Broader dialect coverage backed by examples
 - A PHP port
 
 ## Development

@@ -48,10 +48,13 @@ const LAT_DROP = new Set(["a", "e", "i", "o", "u", "y", "w"]);
 /**
  * Reduce text (Arabic, Franco-Arabic or mixed) to a skeleton string.
  * A word-final ة/ه/h is dropped so "shanta" matches "شنطة".
+ * @param {string} input
+ * @param {{dialect?: "egyptian" | "gulf"}} [options]
  */
-export function toSkeleton(input) {
+export function toSkeleton(input, options) {
+  const gulfCh = options?.dialect === "gulf";
   const words = prepareLatin(normalizeArabic(input)).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return words.map(wordSkeleton).filter(Boolean).join(" ");
+  return words.map((word) => wordSkeleton(word, gulfCh)).filter(Boolean).join(" ");
 }
 
 // Common chat spellings: "$" = sh, and a digit followed by an apostrophe is
@@ -70,7 +73,7 @@ function prepareLatin(s) {
     .replace(new RegExp("(?<=\\p{L})" + AP + "|" + AP + "(?=\\p{L})", "gu"), "");
 }
 
-function wordSkeleton(word) {
+function wordSkeleton(word, gulfCh) {
   // A pure number (size, year, model number) is kept as written, not read as Franco letters.
   if (/^\p{N}+$/u.test(word)) return word;
   const out = [];
@@ -80,7 +83,11 @@ function wordSkeleton(word) {
     if (AR[c]) { out.push(AR[c]); continue; }
     if (AR_DROP.has(c)) continue;
     const two = c + (chars[i + 1] || "");
-    if (LAT_DIGRAPH[two]) { out.push(LAT_DIGRAPH[two]); i++; continue; }
+    if (LAT_DIGRAPH[two]) {
+      out.push(gulfCh && two === "ch" ? "k" : LAT_DIGRAPH[two]);
+      i++;
+      continue;
+    }
     if (LAT_DROP.has(c)) continue;
     if (LAT[c]) { out.push(LAT[c]); continue; }
     if (/\d/.test(c)) out.push(c); // other digits stay as-is (sizes, years)
@@ -111,8 +118,8 @@ function distance(a, b) {
 }
 
 /** Similarity of two single words, 0..1. */
-export function similarity(a, b) {
-  const sa = toSkeleton(a), sb = toSkeleton(b);
+export function similarity(a, b, options) {
+  const sa = toSkeleton(a, options), sb = toSkeleton(b, options);
   if (!sa && !sb) return normalizeArabic(a) === normalizeArabic(b) ? 1 : 0;
   if (!sa || !sb) return 0;
   if (sa === sb) return 1;
@@ -141,7 +148,7 @@ function score(queryTokens, textTokens) {
  * Rank items against a query.
  * @param {string} query Arabic, Franco-Arabic or mixed.
  * @param {Array<string|object>} items Strings, or objects when options.key is set.
- * @param {{key?: string|((item:any)=>string), threshold?: number, limit?: number}} [options]
+ * @param {{key?: string|((item:any)=>string), threshold?: number, limit?: number, dialect?: "egyptian" | "gulf"}} [options]
  */
 export function search(query, items, options = {}) {
   return createIndex(items, options).search(query, options);
@@ -152,18 +159,19 @@ export function search(query, items, options = {}) {
  * @returns {{search(query: string, options?: {threshold?: number, limit?: number}): Array<{item: any, score: number}>}}
  */
 export function createIndex(items, options = {}) {
-  const { key } = options;
+  const { key, dialect } = options;
+  const skeletonOptions = { dialect };
   const getText = typeof key === "function" ? key : key ? (x) => x[key] : (x) => x;
   const entries = [];
   for (const item of items) {
     let text;
     try { text = getText(item); } catch { text = ""; }
-    entries.push({ item, tokens: toSkeleton(text).split(" ").filter(Boolean) });
+    entries.push({ item, tokens: toSkeleton(text, skeletonOptions).split(" ").filter(Boolean) });
   }
   return {
     search(query, opts = {}) {
       const { threshold = 0.7, limit = 10 } = { ...options, ...opts };
-      const qTokens = toSkeleton(query).split(" ").filter(Boolean);
+      const qTokens = toSkeleton(query, skeletonOptions).split(" ").filter(Boolean);
       const results = [];
       for (const e of entries) {
         const s = score(qTokens, e.tokens);

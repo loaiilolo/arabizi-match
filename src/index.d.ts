@@ -1,7 +1,9 @@
 export function normalizeArabic(input: string): string;
+export interface DialectOptions { dialect?: "egyptian" | "gulf"; }
 export function toSkeleton(input: string): string;
-export function similarity(a: string, b: string): number;
-export interface SearchOptions<T> {
+export function toSkeleton(input: string, options?: DialectOptions): string;
+export function similarity(a: string, b: string, options?: DialectOptions): number;
+export interface SearchOptions<T> extends DialectOptions {
   key?: T extends string ? never : (keyof T & string) | ((item: T) => string);
   threshold?: number;
   limit?: number;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeArabic, toSkeleton, similarity, search } from "../src/index.js";
+import { createIndex, normalizeArabic, toSkeleton, similarity, search } from "../src/index.js";
 
 test("normalizeArabic folds spelling variants and digits", () => {
   assert.equal(normalizeArabic("أحمد"), "احمد");
@@ -23,6 +23,32 @@ test("similarity is 1 for equivalent spellings and low for unrelated words", () 
   assert.ok(similarity("fostan", "فستان") > similarity("fostan", "شنطة"));
   assert.ok(similarity("telefon", "تليفون") >= 0.8);
   assert.ok(similarity("shanta", "gazma") < 0.5);
+});
+
+test("Gulf ch uses k without changing Egyptian ch or other rules", () => {
+  const gulf = { dialect: "gulf" };
+  assert.equal(toSkeleton("CHAF"), toSkeleton("شاف"));
+  assert.equal(toSkeleton("CHAF", gulf), toSkeleton("كاف"));
+  assert.equal(similarity("chaf", "كاف", gulf), 1);
+  assert.equal(similarity("chaf", "شاف", gulf), 0.5);
+  assert.equal(similarity("chaf", "شاف", { dialect: "egyptian" }), 1);
+  assert.equal(toSkeleton("shaf kh gh 7abibi 42", gulf), toSkeleton("shaf kh gh 7abibi 42"));
+});
+
+test("Gulf ch applies to queries and indexed items without leaking between indexes", () => {
+  const gulf = { dialect: "gulf" };
+  const items = ["شاف", "كاف"];
+  assert.deepEqual(search("chaf", items, gulf), [{ item: "كاف", score: 1 }]);
+  assert.deepEqual(search("chaf", items), [{ item: "شاف", score: 1 }]);
+
+  const gulfIndex = createIndex(["chaf"], gulf);
+  const egyptianIndex = createIndex(["chaf"]);
+  gulf.dialect = "egyptian";
+  assert.deepEqual(gulfIndex.search("كاف"), [{ item: "chaf", score: 1 }]);
+  assert.deepEqual(gulfIndex.search("chaf"), [{ item: "chaf", score: 1 }]);
+  assert.deepEqual(gulfIndex.search("شاف"), []);
+  assert.deepEqual(egyptianIndex.search("شاف"), [{ item: "chaf", score: 1 }]);
+  assert.deepEqual(egyptianIndex.search("كاف"), []);
 });
 
 const products = [
